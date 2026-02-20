@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#00ff88">
+<title>Modo Capital PRO - Gabriel</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js">// ================= PWA REGISTRO =================
+if('serviceWorker' in navigator){
+ window.addEventListener('load',()=>{
+  navigator.serviceWorker.register('sw.js');
+ });
+}
+
+</script>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#0a0a0a;color:#fff;margin:0}
+header{padding:20px;text-align:center;background:#111;box-shadow:0 2px 10px rgba(0,255,136,0.2)}
+h1{color:#00ff88;margin:0;font-size:22px}
+.container{padding:20px;max-width:600px;margin:auto}
+.card{background:#151515;padding:18px;border-radius:18px;margin-bottom:18px;box-shadow:0 0 20px rgba(0,255,136,0.08)}
+h2{color:#00ff88;font-size:16px;margin-bottom:10px}
+.kpi{font-size:32px;font-weight:bold;margin:10px 0}
+.small{font-size:13px;color:#aaa}
+input,button{width:100%;padding:12px;border-radius:12px;border:none;margin-top:8px;font-size:14px}
+input{background:#1f1f1f;color:#fff}
+button{background:#00ff88;color:#000;font-weight:bold;cursor:pointer}
+.progress-bar{background:#222;border-radius:20px;overflow:hidden;height:14px;margin-top:10px}
+.progress{background:#00ff88;height:100%;width:0%;transition:0.4s}
+.progress.complete{box-shadow:0 0 15px #00ff88}
+canvas{margin-top:10px}
+footer{text-align:center;font-size:12px;color:#666;padding:20px}
+.divider{height:1px;background:#222;margin:25px 0}
+</style>
+<link rel="manifest" href="manifest.json">
+</head>
+<body>
+<header>
+<h1>🚀 Modo Capital PRO</h1>
+</header>
+<div class="container">
+
+<!-- ================= CAPITAL ================= -->
+<div class="card">
+<h2>💰 Capital Total (Negocio)</h2>
+<div class="kpi" id="capital">S/ 0</div>
+<div class="small">Meta 90 días: S/ 4,500</div>
+<div class="progress-bar"><div class="progress" id="barra"></div></div>
+<div class="small" id="estadoMeta"></div>
+</div>
+
+<div class="card">
+<h2>📊 Registrar Ganancia del Día</h2>
+<input type="number" id="convos" placeholder="Conversaciones del día">
+<input type="number" id="ventas" placeholder="Ventas del día">
+<input type="number" id="ganancia" placeholder="Ganancia TOTAL del día (ej: 50)">
+<button onclick="guardarGanancia()">Guardar Ganancia</button>
+<div id="resumen" class="small"></div>
+</div>
+
+<div class="card">
+<h2>📈 Ganancia Diaria</h2>
+<canvas id="graficoDiario"></canvas>
+</div>
+
+<div class="card">
+<h2>📈 Evolución Capital Acumulado</h2>
+<canvas id="graficoAcumulado"></canvas>
+</div>
+
+<div class="divider"></div>
+
+<!-- ================= AHORRO ================= -->
+<div class="card">
+<h2>🏦 Ahorro Personal</h2>
+<div class="kpi" id="ahorroTotal">S/ 0</div>
+<div class="small">Sistema separado del negocio</div>
+</div>
+
+<div class="card">
+<h2>💸 Registrar Ahorro Diario</h2>
+<input type="number" id="montoAhorro" placeholder="Monto ahorrado hoy (ej: 20)">
+<button onclick="guardarAhorro()">Guardar Ahorro</button>
+</div>
+
+<div class="card">
+<h2>📈 Evolución Ahorro</h2>
+<canvas id="graficoAhorro"></canvas>
+</div>
+
+</div>
+<footer>Disciplina > Motivación 🔥</footer>
+
+<script>
+const META = 4500;
+let chartDiario, chartAcumulado, chartAhorro;
+
+/* ================= UTIL ================= */
+function obtenerData(key){
+ return JSON.parse(localStorage.getItem(key)) || {};
+}
+function guardarData(key,data){
+ localStorage.setItem(key,JSON.stringify(data));
+}
+function sumaValores(obj){
+ return Object.values(obj).reduce((a,b)=>a+b,0);
+}
+
+/* ================= CAPITAL ================= */
+function actualizarCapital(){
+ let historial = obtenerData('historialNegocio');
+ let capital = sumaValores(historial);
+ document.getElementById('capital').innerText='S/ '+capital.toFixed(2);
+
+ let porcentaje=(capital/META)*100;
+ if(porcentaje>100) porcentaje=100;
+ if(porcentaje<0) porcentaje=0;
+ document.getElementById('barra').style.width=porcentaje+'%';
+
+ document.getElementById('estadoMeta').innerText = capital>=META ?
+ '🎉 META ALCANZADA' :
+ 'Faltan S/ '+(META-capital).toFixed(2);
+}
+
+function guardarGanancia(){
+ let fecha=new Date().toISOString().split('T')[0];
+ let convos=parseFloat(document.getElementById('convos').value)||0;
+ let ventas=parseFloat(document.getElementById('ventas').value)||0;
+ let ganancia=parseFloat(document.getElementById('ganancia').value)||0;
+
+ let historial=obtenerData('historialNegocio');
+ historial[fecha]=ganancia; // exacto
+ guardarData('historialNegocio',historial);
+
+ let tasa=convos>0?((ventas/convos)*100).toFixed(1):0;
+ document.getElementById('resumen').innerText='Tasa cierre: '+tasa+'%';
+
+ actualizarCapital();
+ renderGraficosNegocio();
+}
+
+function renderGraficosNegocio(){
+ let historial=obtenerData('historialNegocio');
+ let fechas=Object.keys(historial).sort();
+ let ganancias=fechas.map(f=>historial[f]);
+
+ if(chartDiario) chartDiario.destroy();
+ chartDiario=new Chart(document.getElementById('graficoDiario'),{
+  type:'bar',
+  data:{labels:fechas,datasets:[{data:ganancias,backgroundColor:'#00ff88'}]},
+  options:{plugins:{legend:{display:false}}}
+ });
+
+ let acumulado=[];let suma=0;
+ ganancias.forEach(g=>{suma+=g;acumulado.push(suma);});
+
+ if(chartAcumulado) chartAcumulado.destroy();
+ chartAcumulado=new Chart(document.getElementById('graficoAcumulado'),{
+  type:'line',
+  data:{labels:fechas,datasets:[{data:acumulado,borderColor:'#00ff88',backgroundColor:'rgba(0,255,136,0.1)',fill:true}]},
+  options:{plugins:{legend:{display:false}}}
+ });
+}
+
+/* ================= AHORRO ================= */
+function actualizarAhorro(){
+ let ahorro=obtenerData('historialAhorro');
+ let total=sumaValores(ahorro);
+ document.getElementById('ahorroTotal').innerText='S/ '+total.toFixed(2);
+}
+
+function guardarAhorro(){
+ let fecha=new Date().toISOString().split('T')[0];
+ let monto=parseFloat(document.getElementById('montoAhorro').value)||0;
+
+ let ahorro=obtenerData('historialAhorro');
+
+ // MISMA LÓGICA QUE NEGOCIO: el día guarda el monto EXACTO
+ // si vuelves a registrar el mismo día, reemplaza el valor
+ ahorro[fecha]=monto;
+
+ guardarData('historialAhorro',ahorro);
+
+ actualizarAhorro();
+ renderGraficoAhorro();
+}
+
+function renderGraficoAhorro(){
+ let ahorro=obtenerData('historialAhorro');
+ let fechas=Object.keys(ahorro).sort();
+ let montos=fechas.map(f=>ahorro[f]);
+
+ let acumulado=[];let suma=0;
+ montos.forEach(m=>{suma+=m;acumulado.push(suma);});
+
+ if(chartAhorro) chartAhorro.destroy();
+ chartAhorro=new Chart(document.getElementById('graficoAhorro'),{
+  type:'line',
+  data:{labels:fechas,datasets:[{data:acumulado,borderColor:'#00ff88',backgroundColor:'rgba(0,255,136,0.1)',fill:true}]},
+  options:{plugins:{legend:{display:false}}}
+ });
+}
+
+/* ================= INIT ================= */
+window.onload=function(){
+ actualizarCapital();
+ actualizarAhorro();
+ renderGraficosNegocio();
+ renderGraficoAhorro();
+};
+
+/* TESTS */
+(function(){
+ console.assert(typeof guardarGanancia==='function');
+ console.assert(typeof guardarAhorro==='function');
+})();
+
+</script>
+</body>
+</html>
